@@ -30,7 +30,7 @@ if (supabaseUrl && supabaseKey && !supabaseUrl.includes('tu-proyecto')) {
  * Validador seguro de token Bearer:
  * 1. En pruebas automatizadas: Acepta 'test_token_' de forma determinista y aislada.
  * 2. Si Supabase está configurado: Valida la autenticidad del JWT mediante la API de Supabase Auth (getUser).
- * 3. Fallback de transición: Valida con Firebase Admin si el token proviene del proveedor anterior.
+ * Sin fallback: Supabase Auth es la única vía de validación (fuera de pruebas).
  */
 async function verifyBearerToken(token: string): Promise<AuthenticatedUser | null> {
   // 1. Entorno de pruebas (estrictamente restringido a NODE_ENV === 'test')
@@ -56,27 +56,11 @@ async function verifyBearerToken(token: string): Promise<AuthenticatedUser | nul
         };
       }
     } catch (_supabaseErr) {
-      // Continuar al fallback de transición si Supabase no reconoce el token
+      // Supabase no reconoció el token: se rechaza más abajo
     }
   }
 
-  // 3. Fallback de transición con Firebase mientras se completa el reemplazo
-  // Import dinámico: firebase-admin arrastra jwks-rsa/jose, incompatibles
-  // con el runtime de Vercel (ERR_REQUIRE_ESM); así solo se carga si un
-  // token llega a este paso, nunca al arrancar la función. Si la carga
-  // falla, el catch devuelve null y la ruta sigue su camino normal.
-  try {
-    const { adminAuth } = await import('../lib/firebase-admin.ts');
-    const decodedToken = await adminAuth.verifyIdToken(token);
-    return {
-      uid: decodedToken.uid,
-      email: decodedToken.email,
-      name: decodedToken.name || 'Entrenador',
-      rawToken: decodedToken,
-    };
-  } catch (_fbErr) {
-    return null;
-  }
+  return null;
 }
 
 export const requireAuth = async (
